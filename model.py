@@ -5,6 +5,7 @@ from torch.optim.lr_scheduler import CosineAnnealingLR
 import torch.optim as optim
 
 
+# 简单CNN模型，两层卷积
 class CIFAR10_CNN(nn.Module):
     def __init__(self):
         super(CIFAR10_CNN, self).__init__()
@@ -28,6 +29,7 @@ class CIFAR10_CNN(nn.Module):
         return x
 
 
+# 优化后的CNN，先是3层，最终增加到四层网络
 class CIFAR10_CNN_Optimized(nn.Module):
     def __init__(self):
         super(CIFAR10_CNN_Optimized, self).__init__()
@@ -101,16 +103,13 @@ class CIFAR10_CNN_Optimized_v2(nn.Module):
             nn.MaxPool2d(2, 2),  # 32→16
         )
 
-        # 第二层：特征增强+残差连接（解决深层梯度问题）
+        # 第二层：特征增强
         self.layer2_conv = nn.Sequential(
             nn.Conv2d(32, 64, kernel_size=3, padding=1),
             nn.BatchNorm2d(64),
             nn.ReLU(),
             nn.MaxPool2d(2, 2),  # 16→8
         )
-        self.layer2_residual = nn.Conv2d(
-            32, 64, kernel_size=1, stride=2
-        )  # 适配残差维度
 
         # 第三层：高维特征提取
         self.layer3 = nn.Sequential(
@@ -131,14 +130,14 @@ class CIFAR10_CNN_Optimized_v2(nn.Module):
         self.classifier = nn.Sequential(
             nn.AdaptiveAvgPool2d((4, 4)),
             nn.Flatten(),
-            # 第一层全连接+残差（避免特征压缩丢失）
+            # 第一层全连接
             nn.Linear(256 * 4 * 4, 256),
             nn.ReLU(),
             nn.Dropout(0.5),
             # 第二层全连接（保留128维，减少过拟合）
             nn.Linear(256, 128),
             nn.ReLU(),
-            nn.Dropout(0.3),  # 从0.3→0.4，增强对深层分类器的正则化
+            nn.Dropout(0.3),
             # 输出层
             nn.Linear(128, 10),
         )
@@ -147,10 +146,8 @@ class CIFAR10_CNN_Optimized_v2(nn.Module):
         # 第一层
         x1 = self.layer1(x)
 
-        # 第二层（残差连接）
-        x2_conv = self.layer2_conv(x1)
-        x2_res = self.layer2_residual(x1)  # 残差路径
-        x2 = x2_conv  # + x2_res  # 残差融合
+        # 第二层
+        x2 = self.layer2_conv(x1)
 
         # 第三层
         x3 = self.layer3(x2)
@@ -162,20 +159,6 @@ class CIFAR10_CNN_Optimized_v2(nn.Module):
         # 分类器
         out = self.classifier(x4)
         return out
-
-
-# 模型初始化（适配LeakyReLU的参数分布）
-def init_model(model):
-    for m in model.modules():
-        if isinstance(m, nn.Conv2d):
-            # He初始化更适合LeakyReLU，避免梯度稀疏
-            nn.init.kaiming_normal_(m.weight, mode="fan_out", nonlinearity="leaky_relu")
-            if m.bias is not None:
-                nn.init.constant_(m.bias, 0)
-        elif isinstance(m, nn.Linear):
-            nn.init.kaiming_normal_(m.weight, nonlinearity="leaky_relu")
-            nn.init.constant_(m.bias, 0)
-    return model
 
 
 def load_model_params(model, checkpoint_file: str):
@@ -193,6 +176,7 @@ def load_check_point(model, optimizer, checkpoint_file: str):
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 model = CIFAR10_CNN_Optimized_v2().to(device)
 
+# 使用各类准确率的倒数作为权重，增加难类的权重
 # class_acc = [0.784, 0.872, 0.772, 0.706, 0.778, 0.726, 0.828, 0.852, 0.817, 0.871]
 # class_weights = torch.FloatTensor([1.0 / acc for acc in class_acc]).to(device)
 # criterion = nn.CrossEntropyLoss(weight=class_weights)
@@ -203,6 +187,7 @@ optimizer = optim.SGD(
     momentum=0.9,
     weight_decay=2e-4,
 )
+
 scheduler = CosineAnnealingLR(
     optimizer,
     T_max=150,  # 深层网络建议150（更多epoch收敛）

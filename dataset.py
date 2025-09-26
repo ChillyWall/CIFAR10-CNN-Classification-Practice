@@ -15,12 +15,7 @@ transform = transforms.Compose(
 )
 
 
-train_dataset = datasets.CIFAR10(
-    root="./dataset",
-    train=True,
-    download=True,
-    transform=transform,
-)
+train_dataset = datasets.CIFAR10(root="./dataset", train=True, transform=transform)
 test_dataset = datasets.CIFAR10(root="./dataset", train=False, transform=transform)
 train_loader = DataLoader(
     dataset=train_dataset, batch_size=128, shuffle=True, num_workers=16
